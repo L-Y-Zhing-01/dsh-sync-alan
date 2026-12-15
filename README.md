@@ -146,7 +146,7 @@ The suspected state is deliberately fail-closed. It never enters automatic uploa
 - Nutstore connection fields, connection test, save, and application-password clearing.
 - Sync behavior switches: auto pull, auto install, disable local-only, align cloud enablement.
 - A first-sync guide.
-- Cloud-recorded rows with name, version, status, enabled toggle, portability, version actions, and explicit removal.
+- Cloud-recorded rows with name, version, status, enabled toggle, version actions, and explicit removal.
 - Local-only rows with checkboxes only for uploadable plugins.
 - Status badges for synced, local-only, cloud-only, version mismatch, manual handling, and needs-review.
 - Inline job progress, step results, error details, retry, and last-sync time.

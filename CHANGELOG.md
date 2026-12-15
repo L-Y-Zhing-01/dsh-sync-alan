@@ -21,6 +21,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   generic patterns instead of embedding the values it guards against.
 - A generic error keeps a localized body; the Host's technical message moves to
   the details block.
+- The cloud and local plugin tables no longer show a portability column.
+  Portability still decides automatic installs, upload eligibility, and
+  local-only disabling.
 
 ### Fixed
 

@@ -109,10 +109,7 @@ window.__ModuleLoader__.load({
       name: 'Plugin',
       version: 'Version',
       status: 'Status',
-      portability: 'Portability',
       actions: 'Actions',
-      portable: 'Portable',
-      machineBound: 'Machine-bound',
       remove: 'Remove from cloud',
       confirmRemove: 'Confirm remove',
       removeHint: 'This only deletes the cloud record; the local plugin stays installed.',
@@ -277,10 +274,7 @@ window.__ModuleLoader__.load({
       name: '插件',
       version: '版本',
       status: '状态',
-      portability: '可移植性',
       actions: '操作',
-      portable: '可移植',
-      machineBound: '本机专用',
       remove: '从云端移除',
       confirmRemove: '确认移除',
       removeHint: '只删除云端记录，本机插件仍保留安装。',
@@ -936,7 +930,6 @@ window.__ModuleLoader__.load({
                     h('th', null, t('version')),
                     h('th', null, t('status')),
                     h('th', null, t('enabled')),
-                    h('th', null, t('portability')),
                     h('th', null, t('actions')),
                   )),
                   h('tbody', null, cloudRows.map(row => {
@@ -980,8 +973,6 @@ window.__ModuleLoader__.load({
                           )
                           : h('span', { className: 'ps-meta' }, t('cloudEnabledLabel', { state: row.cloudEnabled ? t('enabled') : t('disabled') })),
                       ),
-                      h('td', null, h(Badge, { tone: row.portability === 'portable' ? 'idle' : 'warn' },
-                        row.portability === 'portable' ? t('portable') : t('machineBound'))),
                       h('td', null,
                         h('div', { className: 'ps-row-actions ps-row-actions--tight' },
                           localNewer
@@ -1039,7 +1030,6 @@ window.__ModuleLoader__.load({
                     h('th', null, t('version')),
                     h('th', null, t('status')),
                     h('th', null, t('enabled')),
-                    h('th', null, t('portability')),
                   )),
                   h('tbody', null, localRows.map(row => {
                     const uploadable = uploadableNames.has(row.name)
@@ -1075,8 +1065,6 @@ window.__ModuleLoader__.load({
                           })
                           : h('span', { className: 'ps-meta' }, '—'),
                       ),
-                      h('td', null, h(Badge, { tone: row.portability === 'portable' ? 'idle' : 'warn' },
-                        row.portability === 'portable' ? t('portable') : t('machineBound'))),
                     )
                   })),
                 ),
