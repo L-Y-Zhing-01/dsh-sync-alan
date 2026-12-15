@@ -27,6 +27,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The plugin tables use a fixed layout with tightened cell padding, so every
   column including the inline actions fits inside the card instead of
   scrolling horizontally.
+- The Settings page gained a clearer visual hierarchy: cards have separated
+  heads and a soft shadow, primary actions are filled, status badges carry a
+  tone dot, table rows highlight on hover, options are separated rows, details
+  disclosures use a rotating caret, and all colors stay on theme tokens.
+- A muted status badge uses the secondary label color instead of the idle
+  state color, which was too faint to read as text.
+- Both plugin tables start with a 14px checkbox column, then plugin, version,
+  status, enabled, and actions. The four data columns are a fixed 80px and the
+  plugin name takes the remaining width, so the tables fill the card without
+  scrolling sideways.
+- The cloud table supports batch selection and batch removal, confirmed in two
+  steps because it deletes several cloud records at once.
 
 ### Fixed
 

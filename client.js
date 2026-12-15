@@ -113,6 +113,9 @@ window.__ModuleLoader__.load({
       remove: 'Remove from cloud',
       confirmRemove: 'Confirm remove',
       removeHint: 'This only deletes the cloud record; the local plugin stays installed.',
+      removeSelected: 'Remove selected ({count})',
+      confirmRemoveSelected: 'Confirm removing {count}',
+      removeSelectedHint: 'Only the selected cloud records are deleted; the local plugins stay installed.',
       officialReviewHint: 'The package uses the @deepseek-ai/ scope but is not in any official bundle list. It is shown for manual review and never enters an automatic upload, install, or disable path.',
       versionMismatchHint: 'Installed and cloud versions differ. This plugin is not upgraded automatically.',
       cloudOnlyHint: 'This plugin exists in the cloud but not here. A pull installs portable sources automatically.',
@@ -278,6 +281,9 @@ window.__ModuleLoader__.load({
       remove: '从云端移除',
       confirmRemove: '确认移除',
       removeHint: '只删除云端记录，本机插件仍保留安装。',
+      removeSelected: '移除选中（{count}）',
+      confirmRemoveSelected: '确认移除 {count} 条',
+      removeSelectedHint: '只删除选中的云端记录，本机插件仍保留安装。',
       officialReviewHint: '包名使用 @deepseek-ai/ 前缀，但未命中任何官方列表。以灰色展示，供人工确认，不会进入自动上传、安装或禁用流程。',
       versionMismatchHint: '本机与云端版本不同。此插件不会自动升级。',
       cloudOnlyHint: '云端有此插件、本机没有。拉取时会自动安装可移植来源。',
@@ -495,9 +501,13 @@ window.__ModuleLoader__.load({
         const [draft, setDraft] = useState({ serverUrl: '', account: '', password: '', manifestPath: '', credentialKey: '' })
         const [options, setOptions] = useState({ autoPull: true, autoInstall: true, disableLocalOnly: true, alignEnabled: true })
         const [selected, setSelected] = useState([])
+        // The cloud table has its own selection: its rows are already recorded,
+        // so they support batch removal rather than the local upload flow.
+        const [cloudSelected, setCloudSelected] = useState([])
         const [pendingUpload, setPendingUpload] = useState([])
         const [confirmUpload, setConfirmUpload] = useState(false)
         const [removeName, setRemoveName] = useState('')
+        const [confirmCloudRemove, setConfirmCloudRemove] = useState(false)
         const [confirmClearPassword, setConfirmClearPassword] = useState(false)
         const [showOptions, setShowOptions] = useState(false)
         const initialized = useRef(false)
@@ -586,6 +596,23 @@ window.__ModuleLoader__.load({
           const filtered = selected.filter(name => allowed.has(name))
           if (filtered.length !== selected.length) setSelected(filtered)
         }, [data?.candidates, selected])
+
+        // A pull or removal can drop cloud rows; keep the selection limited to
+        // records that still exist so a batch action never targets a stale name.
+        useEffect(() => {
+          if (cloudSelected.length === 0) return
+          const existing = new Set((data?.rows || [])
+            .filter(row => row.hasCloud && row.status !== 'official')
+            .map(row => row.name))
+          const filtered = cloudSelected.filter(name => existing.has(name))
+          if (filtered.length !== cloudSelected.length) setCloudSelected(filtered)
+        }, [data?.rows, cloudSelected])
+
+        // A pending batch confirmation must not survive a selection change, or
+        // the button would confirm a different set than the one it names.
+        useEffect(() => {
+          if (confirmCloudRemove) setConfirmCloudRemove(false)
+        }, [cloudSelected])
 
         useEffect(() => {
           if (confirmUpload) confirmRef.current?.focus()
@@ -727,6 +754,24 @@ window.__ModuleLoader__.load({
           setRemoveName('')
           await runDirect(`remove:${name}`, async () => {
             const job = await call('remove', { names: [name] })
+            setData(prev => prev ? { ...prev, job: { ...job, steps: [], status: 'running' } } : prev)
+            return job
+          })
+        }
+
+        // Batch removal is a two-step confirm like the per-row action, because
+        // it deletes several cloud records at once and cannot be undone.
+        const removeSelectedFromCloud = async () => {
+          const names = [...cloudSelected]
+          if (names.length === 0) return
+          if (!confirmCloudRemove) {
+            setConfirmCloudRemove(true)
+            return
+          }
+          setConfirmCloudRemove(false)
+          await runDirect('remove-batch', async () => {
+            const job = await call('remove', { names })
+            setCloudSelected([])
             setData(prev => prev ? { ...prev, job: { ...job, steps: [], status: 'running' } } : prev)
             return job
           })
@@ -920,13 +965,35 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ps-row-actions' },
               h(SmallButton, { onClick: () => startJob('refresh'), disabled: Boolean(busy) || jobRunning || !connectionReady }, t('refreshCloud')),
               h(SmallButton, { onClick: () => startJob('pull'), disabled: Boolean(busy) || jobRunning || !connectionReady, tone: 'primary' }, t('pullNow')),
+              cloudSelected.length > 0
+                ? h(SmallButton, {
+                  onClick: removeSelectedFromCloud,
+                  disabled: Boolean(busy) || jobRunning || !connectionReady,
+                  tone: confirmCloudRemove ? 'danger' : 'plain',
+                }, confirmCloudRemove
+                  ? t('confirmRemoveSelected', { count: cloudSelected.length })
+                  : t('removeSelected', { count: cloudSelected.length }))
+                : null,
             ),
+            confirmCloudRemove
+              ? h('p', { className: 'ps-note ps-note--warn' }, t('removeSelectedHint'))
+              : null,
             cloudRows.length === 0
               ? h('p', { className: 'ps-empty' }, cloud.fetchedAt ? t('cloudEmpty') : t('cloudNotFetched'))
               : h('div', { className: 'ps-table-wrap' },
-                h('table', { className: 'ps-table' },
+                h('table', { className: 'ps-table ps-table--cloud' },
                   h('thead', null, h('tr', null,
-                    h('th', null, t('name')),
+                    h('th', { className: 'ps-check' },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: cloudRows.length > 0 && cloudSelected.length === cloudRows.length,
+                        disabled: Boolean(busy) || jobRunning || cloudRows.length === 0,
+                        'aria-label': t('selectAll'),
+                        onChange: () => setCloudSelected(
+                          cloudSelected.length === cloudRows.length ? [] : cloudRows.map(row => row.name),
+                        ),
+                      })),
+                    h('th', { className: 'ps-col-name' }, t('name')),
                     h('th', { className: 'ps-col-version' }, t('version')),
                     h('th', { className: 'ps-col-status' }, t('status')),
                     h('th', { className: 'ps-col-enabled' }, t('enabled')),
@@ -942,7 +1009,17 @@ window.__ModuleLoader__.load({
                     const localNewer = row.status === 'version-mismatch' && row.versionComparison === 1
                     const localOlder = row.status === 'version-mismatch' && row.versionComparison === -1
                     return h('tr', { key: row.name, className: row.status === 'pending-review' ? 'ps-row--muted' : undefined },
-                      h('td', null,
+                      h('td', { className: 'ps-check' },
+                        h('input', {
+                          type: 'checkbox',
+                          checked: cloudSelected.includes(row.name),
+                          disabled: Boolean(busy) || jobRunning,
+                          'aria-label': row.name,
+                          onChange: () => setCloudSelected(prev => prev.includes(row.name)
+                            ? prev.filter(name => name !== row.name)
+                            : [...prev, row.name]),
+                        })),
+                      h('td', { className: 'ps-col-name' },
                         h('div', { className: 'ps-package' }, row.name),
                         h('div', { className: 'ps-meta' }, sourceText(t, row.source)),
                       ),
@@ -1023,10 +1100,10 @@ window.__ModuleLoader__.load({
             localRows.length === 0 && !data.inventoryError
               ? h('p', { className: 'ps-empty' }, t('localEmpty'))
               : h('div', { className: 'ps-table-wrap' },
-                h('table', { className: 'ps-table' },
+                h('table', { className: 'ps-table ps-table--local' },
                   h('thead', null, h('tr', null,
                     h('th', { className: 'ps-check' }, h('span', { className: 'ps-visually-hidden' }, t('selectAll'))),
-                    h('th', null, t('name')),
+                    h('th', { className: 'ps-col-name' }, t('name')),
                     h('th', { className: 'ps-col-version' }, t('version')),
                     h('th', { className: 'ps-col-status' }, t('status')),
                     h('th', { className: 'ps-col-enabled' }, t('enabled')),
@@ -1046,7 +1123,7 @@ window.__ModuleLoader__.load({
                           })
                           : null,
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-name' },
                         h('div', { className: 'ps-package' }, row.name),
                         h('div', { className: 'ps-meta' }, sourceText(t, row.source)),
                       ),
@@ -1156,27 +1233,35 @@ window.__ModuleLoader__.load({
       .ps-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
       .ps-title { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; letter-spacing: -0.01em; }
       .ps-subtitle { margin: 6px 0 0; color: var(--dsw-alias-label-secondary); max-width: 70ch; }
-      .ps-header-status { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+      .ps-header-status { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; padding-top: 2px; }
       .ps-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; align-items: start; }
       @media (max-width: 760px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
-      .ps-card { border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 14px; background: var(--dsw-alias-bg-layer-1); min-width: 0; }
-      .ps-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-      .ps-card-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
-      .ps-card-hint { margin: 0 0 10px; color: var(--dsw-alias-label-secondary); }
+      /* Cards share one rhythm: a separated head, a body, and a muted footnote.
+         The shadow derives from the theme label color so it stays subtle in
+         both light and dark themes, and simply drops out if color-mix is
+         unavailable. */
+      .ps-card { border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 16px; background: var(--dsw-alias-bg-layer-1); min-width: 0; box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); }
+      .ps-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+      .ps-card-head h3 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.005em; }
+      .ps-card-hint { margin: 0 0 12px; color: var(--dsw-alias-label-secondary); max-width: 72ch; }
       .ps-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       @media (max-width: 560px) { .ps-form { grid-template-columns: minmax(0, 1fr); } }
       .ps-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
       .ps-label { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-      .ps-field input { width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); padding: 7px 8px; font: inherit; }
+      .ps-field input { width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); padding: 7px 8px; font: inherit; transition: border-color 120ms ease; }
+      .ps-field input:hover:not(:focus) { border-color: var(--dsw-alias-border-l2); }
       .ps-field input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-color: transparent; }
       .ps-field input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.8; }
       .ps-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
       .ps-row-actions--tight { margin-top: 0; gap: 3px; }
-      .ps-button { border: 1px solid var(--dsw-alias-border-l2); border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; }
+      .ps-button { border: 1px solid var(--dsw-alias-border-l2); border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; transition: background 120ms ease, border-color 120ms ease; }
       .ps-button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
       .ps-button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
       .ps-button:disabled { opacity: 0.5; cursor: not-allowed; }
-      .ps-button--primary { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
+      /* The primary action is filled so it outranks the outline actions beside
+         it; the label color inverts with the theme surface. */
+      .ps-button--primary { border-color: var(--dsw-alias-brand-primary); background: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); font-weight: 550; }
+      .ps-button--primary:hover:not(:disabled) { background: var(--dsw-alias-brand-primary); opacity: 0.88; }
       .ps-button--warn { border-color: var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-state-warn-primary); }
       .ps-button--danger { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
       .ps-note { margin: 10px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
@@ -1184,12 +1269,17 @@ window.__ModuleLoader__.load({
       .ps-muted { color: var(--dsw-alias-label-secondary); font-size: 12px; }
       .ps-meta { color: var(--dsw-alias-label-secondary); font-size: 11px; }
       .ps-hint { margin-top: 2px; line-height: 1.35; }
-      .ps-badge { display: inline-flex; align-items: center; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; padding: 1px 7px; font-size: 11px; line-height: 1.45; white-space: nowrap; }
+      /* A status dot inherits each tone's text color, so the badge reads at a
+         glance without a second color variable per tone. */
+      .ps-badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; padding: 1px 8px; font-size: 11px; line-height: 1.45; white-space: nowrap; }
+      .ps-badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
       .ps-badge--success { color: var(--dsw-alias-state-success-primary); border-color: var(--dsw-alias-state-success-primary); }
       .ps-badge--warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
       .ps-badge--error { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
       .ps-badge--info { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
-      .ps-badge--muted { color: var(--dsw-alias-state-idle-primary); border-color: var(--dsw-alias-border-l1); }
+      /* "idle" is an inactive-state color, too faint to carry text; a muted
+         badge that still needs to be read uses the secondary label color. */
+      .ps-badge--muted { color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); }
       .ps-badge--idle { color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l1); }
       .ps-alert { border: 1px solid var(--dsw-alias-border-l1); border-left-width: 3px; border-radius: 8px; padding: 10px 12px; background: var(--dsw-alias-bg-layer-1); margin: 4px 0; }
       .ps-alert--error { border-left-color: var(--dsw-alias-state-error-primary); }
@@ -1197,17 +1287,23 @@ window.__ModuleLoader__.load({
       .ps-alert-title { font-weight: 600; margin-bottom: 4px; }
       .ps-alert-body { color: var(--dsw-alias-label-secondary); }
       .ps-details { margin-top: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
-      .ps-details summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+      .ps-details summary { cursor: pointer; color: var(--dsw-alias-label-secondary); display: inline-flex; align-items: center; gap: 5px; list-style: none; }
+      .ps-details summary::-webkit-details-marker { display: none; }
+      .ps-details summary::before { content: '\\25B8'; font-size: 10px; line-height: 1; transition: transform 120ms ease; }
+      .ps-details[open] summary::before { transform: rotate(90deg); }
       .ps-details pre { margin: 6px 0 0; padding: 8px; overflow: auto; background: var(--dsw-alias-bg-base); border-radius: 6px; max-height: 180px; white-space: pre-wrap; }
-      .ps-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 0; }
+      .ps-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 10px 0 0; }
       .ps-kv dt { color: var(--dsw-alias-label-secondary); }
       .ps-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-      .ps-kv code { font-size: 11px; }
-      .ps-callout { border: 1px solid var(--dsw-alias-brand-primary); border-radius: 10px; padding: 14px; background: var(--dsw-alias-bg-layer-1); }
+      .ps-kv code { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); }
+      .ps-callout { border: 1px solid var(--dsw-alias-border-l1); border-left: 3px solid var(--dsw-alias-brand-primary); border-radius: 12px; padding: 14px 16px; background: var(--dsw-alias-bg-layer-1); }
       .ps-callout-title { font-weight: 650; margin-bottom: 4px; color: var(--dsw-alias-brand-primary); }
       .ps-callout p { margin: 0; color: var(--dsw-alias-label-secondary); max-width: 78ch; }
-      .ps-options { display: flex; flex-direction: column; gap: 10px; }
-      .ps-option { display: flex; align-items: flex-start; gap: 10px; }
+      .ps-options { display: flex; flex-direction: column; gap: 2px; }
+      /* Each option is a full-width row so its hit area and the switch stay
+         aligned, with a divider that matches the table row rhythm. */
+      .ps-option { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+      .ps-option:last-child { border-bottom: 0; }
       .ps-option-label { font-weight: 550; }
       .ps-switch { width: 30px; height: 18px; padding: 0; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); position: relative; cursor: pointer; flex: 0 0 auto; margin-top: 1px; }
       .ps-switch--on { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
@@ -1216,37 +1312,62 @@ window.__ModuleLoader__.load({
       .ps-switch-thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: transform 120ms ease; }
       .ps-switch--on .ps-switch-thumb { transform: translateX(12px); }
       .ps-toggle-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
-      .ps-table-wrap { overflow-x: auto; margin-top: 10px; }
+      .ps-table-wrap { overflow-x: auto; margin-top: 4px; border-radius: 8px; }
       /* Fixed layout distributes the columns inside the card instead of
          letting the widest cell push the table past the card edge. */
       .ps-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-      .ps-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); padding: 4px 5px; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .ps-table td { padding: 6px 5px; border-bottom: 1px solid var(--dsw-alias-border-l1); vertical-align: top; overflow-wrap: anywhere; }
-      .ps-col-version { width: 10%; }
-      .ps-col-status { width: 24%; }
-      .ps-col-enabled { width: 13%; }
-      .ps-col-actions { width: 23%; }
-      .ps-col-actions .ps-button { padding: 3px 6px; font-size: 11px; min-height: 24px; }
+      .ps-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); padding: 5px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0.01em; }
+      .ps-table td { padding: 9px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); vertical-align: top; }
+      /* Rows are separated by spacing rather than a full grid of lines; the
+         hover tint makes the target row easy to follow across columns. */
+      .ps-table tbody tr { transition: background 100ms ease; }
+      .ps-table tbody tr:hover { background: var(--dsw-alias-bg-layer-2); }
+      .ps-table tbody tr td:first-child { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+      .ps-table tbody tr td:last-child { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+      .ps-table tbody tr:first-child td { padding-top: 7px; }
+      /* The table fills the card. The checkbox column and the four data columns
+         hold fixed widths, and the plugin name takes every remaining pixel, so
+         the name stays as wide as the card allows and the table never scrolls
+         sideways. border-box makes each number the column's rendered footprint. */
+      .ps-table th, .ps-table td { box-sizing: border-box; }
+      .ps-table { width: 100%; table-layout: fixed; }
+      /* A 14px checkbox in a 14px column: the cell keeps no horizontal padding,
+         or border-box would squeeze the box down to a sliver. */
+      .ps-check { width: 14px; padding-left: 0; padding-right: 0; }
+      .ps-col-version, .ps-col-status, .ps-col-enabled, .ps-col-actions { width: 80px; }
+      /* Badges shrink to the narrow status column instead of forcing it wider,
+         so a long label such as "Local only (machine-bound)" wraps once. */
+      .ps-table .ps-badge { white-space: normal; align-items: flex-start; }
+      .ps-table .ps-badge::before { margin-top: 5px; }
+      /* The actions column is 80px wide (68px inside its padding), which is
+         narrower than any of these button labels, so each button fills the cell
+         and wraps its label instead of overflowing the column. */
+      .ps-col-actions .ps-button { padding: 3px 5px; font-size: 11px; min-height: 24px; width: 100%; white-space: normal; text-align: center; line-height: 1.3; }
+      .ps-col-actions .ps-row-actions--tight { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
       .ps-table tr:last-child td { border-bottom: 0; }
-      .ps-row--muted td { color: var(--dsw-alias-label-secondary); }
+      .ps-row--muted td { color: var(--dsw-alias-label-secondary); opacity: 0.85; }
       .ps-row--muted .ps-package { color: var(--dsw-alias-label-secondary); }
-      .ps-package { font-weight: 550; overflow-wrap: break-word; hyphens: auto; }
-      .ps-check { width: 24px; padding-right: 0; }
-      .ps-check input { accent-color: var(--dsw-alias-brand-primary); }
+      /* Package names break between words and around separators such as "-"
+         and "@" only when they must; a split mid-word reads as a typo. */
+      .ps-table td:nth-child(2) { min-width: 0; }
+      .ps-package { font-weight: 550; overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+      .ps-check { padding-right: 0; }
+      .ps-check input { accent-color: var(--dsw-alias-brand-primary); width: 14px; height: 14px; cursor: pointer; margin: 2px 0 0; }
+      .ps-check input:disabled { cursor: not-allowed; opacity: 0.5; }
       .ps-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-      .ps-empty { margin: 10px 0 0; color: var(--dsw-alias-label-secondary); }
-      .ps-confirm { border: 1px solid var(--dsw-alias-brand-primary); border-radius: 10px; padding: 12px 14px; background: var(--dsw-alias-bg-layer-1); }
+      .ps-empty { margin: 10px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+      .ps-confirm { border: 1px solid var(--dsw-alias-brand-primary); border-radius: 12px; padding: 14px 16px; background: var(--dsw-alias-bg-layer-1); }
       .ps-confirm-title { font-weight: 650; color: var(--dsw-alias-brand-primary); margin-bottom: 4px; }
-      .ps-progress { margin: 8px 0 10px; }
+      .ps-progress { margin: 10px 0 8px; display: flex; flex-direction: column; gap: 5px; }
       .ps-progress-track { height: 4px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; }
-      .ps-progress-bar { width: 35%; height: 100%; background: var(--dsw-alias-brand-primary); border-radius: 999px; animation: ps-indeterminate 1.2s ease-in-out infinite; }
+      .ps-progress-bar { width: 35%; height: 100%; background: var(--dsw-alias-brand-primary); border-radius: 999px; animation: ps-indeterminate 1.4s ease-in-out infinite; }
       @keyframes ps-indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
-      .ps-job-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+      .ps-job-head { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
       .ps-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
       .ps-error-list { margin: 8px 0 0; padding-left: 18px; color: var(--dsw-alias-state-error-primary); }
       .ps-error-list li { margin: 3px 0; }
       .ps-steps { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow: auto; }
-      .ps-step { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+      .ps-step { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; }
       .ps-step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); flex: 0 0 auto; }
       .ps-step--running .ps-step-dot { background: var(--dsw-alias-brand-primary); }
       .ps-step--done .ps-step-dot { background: var(--dsw-alias-state-success-primary); }
