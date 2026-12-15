@@ -24,6 +24,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The cloud and local plugin tables no longer show a portability column.
   Portability still decides automatic installs, upload eligibility, and
   local-only disabling.
+- The plugin tables use a fixed layout with tightened cell padding, so every
+  column including the inline actions fits inside the card instead of
+  scrolling horizontally.
 
 ### Fixed
 

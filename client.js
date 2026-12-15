@@ -927,10 +927,10 @@ window.__ModuleLoader__.load({
                 h('table', { className: 'ps-table' },
                   h('thead', null, h('tr', null,
                     h('th', null, t('name')),
-                    h('th', null, t('version')),
-                    h('th', null, t('status')),
-                    h('th', null, t('enabled')),
-                    h('th', null, t('actions')),
+                    h('th', { className: 'ps-col-version' }, t('version')),
+                    h('th', { className: 'ps-col-status' }, t('status')),
+                    h('th', { className: 'ps-col-enabled' }, t('enabled')),
+                    h('th', { className: 'ps-col-actions' }, t('actions')),
                   )),
                   h('tbody', null, cloudRows.map(row => {
                     const canToggle = row.hasLocal && (row.status === 'synced' || row.status === 'version-mismatch')
@@ -946,7 +946,7 @@ window.__ModuleLoader__.load({
                         h('div', { className: 'ps-package' }, row.name),
                         h('div', { className: 'ps-meta' }, sourceText(t, row.source)),
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-version' },
                         row.status === 'version-mismatch'
                           ? h('div', null,
                             h('div', null, t('versionLocal', { version: row.localVersion || '—' })),
@@ -954,13 +954,13 @@ window.__ModuleLoader__.load({
                           )
                           : row.version || '—',
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-status' },
                         h(Badge, { tone: statusTone(row.status) }, statusLabel(t, row.status)),
                         localNewer ? h('div', { className: 'ps-meta ps-hint' }, t('versionLocalNewer'))
                           : localOlder ? h('div', { className: 'ps-meta ps-hint' }, t('versionLocalOlder'))
                             : statusHint(t, row.status) ? h('div', { className: 'ps-meta ps-hint' }, statusHint(t, row.status)) : null,
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-enabled' },
                         canToggle
                           ? h('div', { className: 'ps-toggle-cell' },
                             h(Toggle, {
@@ -973,7 +973,7 @@ window.__ModuleLoader__.load({
                           )
                           : h('span', { className: 'ps-meta' }, t('cloudEnabledLabel', { state: row.cloudEnabled ? t('enabled') : t('disabled') })),
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-actions' },
                         h('div', { className: 'ps-row-actions ps-row-actions--tight' },
                           localNewer
                             ? h(SmallButton, { onClick: () => startJob('sync-version', { name: row.name }), disabled: Boolean(busy) || jobRunning || !connectionReady, tone: 'primary' }, t('updateCloudVersion'))
@@ -1027,9 +1027,9 @@ window.__ModuleLoader__.load({
                   h('thead', null, h('tr', null,
                     h('th', { className: 'ps-check' }, h('span', { className: 'ps-visually-hidden' }, t('selectAll'))),
                     h('th', null, t('name')),
-                    h('th', null, t('version')),
-                    h('th', null, t('status')),
-                    h('th', null, t('enabled')),
+                    h('th', { className: 'ps-col-version' }, t('version')),
+                    h('th', { className: 'ps-col-status' }, t('status')),
+                    h('th', { className: 'ps-col-enabled' }, t('enabled')),
                   )),
                   h('tbody', null, localRows.map(row => {
                     const uploadable = uploadableNames.has(row.name)
@@ -1050,12 +1050,12 @@ window.__ModuleLoader__.load({
                         h('div', { className: 'ps-package' }, row.name),
                         h('div', { className: 'ps-meta' }, sourceText(t, row.source)),
                       ),
-                      h('td', null, row.version || '—'),
-                      h('td', null,
+                      h('td', { className: 'ps-col-version' }, row.version || '—'),
+                      h('td', { className: 'ps-col-status' },
                         h(Badge, { tone: statusTone(row.status) }, statusLabel(t, row.status)),
                         statusHint(t, row.status) ? h('div', { className: 'ps-meta ps-hint' }, statusHint(t, row.status)) : null,
                       ),
-                      h('td', null,
+                      h('td', { className: 'ps-col-enabled' },
                         row.hasLocal
                           ? h(Toggle, {
                             checked: row.localEnabled === true,
@@ -1171,7 +1171,7 @@ window.__ModuleLoader__.load({
       .ps-field input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-color: transparent; }
       .ps-field input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.8; }
       .ps-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-      .ps-row-actions--tight { margin-top: 0; gap: 4px; }
+      .ps-row-actions--tight { margin-top: 0; gap: 3px; }
       .ps-button { border: 1px solid var(--dsw-alias-border-l2); border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; }
       .ps-button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
       .ps-button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
@@ -1183,7 +1183,7 @@ window.__ModuleLoader__.load({
       .ps-note--warn { color: var(--dsw-alias-state-warn-primary); }
       .ps-muted { color: var(--dsw-alias-label-secondary); font-size: 12px; }
       .ps-meta { color: var(--dsw-alias-label-secondary); font-size: 11px; }
-      .ps-hint { max-width: 42ch; margin-top: 3px; }
+      .ps-hint { margin-top: 2px; line-height: 1.35; }
       .ps-badge { display: inline-flex; align-items: center; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; padding: 1px 7px; font-size: 11px; line-height: 1.45; white-space: nowrap; }
       .ps-badge--success { color: var(--dsw-alias-state-success-primary); border-color: var(--dsw-alias-state-success-primary); }
       .ps-badge--warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
@@ -1217,14 +1217,21 @@ window.__ModuleLoader__.load({
       .ps-switch--on .ps-switch-thumb { transform: translateX(12px); }
       .ps-toggle-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
       .ps-table-wrap { overflow-x: auto; margin-top: 10px; }
-      .ps-table { width: 100%; border-collapse: collapse; min-width: 620px; }
-      .ps-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); padding: 5px 7px; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; }
-      .ps-table td { padding: 7px; border-bottom: 1px solid var(--dsw-alias-border-l1); vertical-align: top; }
+      /* Fixed layout distributes the columns inside the card instead of
+         letting the widest cell push the table past the card edge. */
+      .ps-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      .ps-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); padding: 4px 5px; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ps-table td { padding: 6px 5px; border-bottom: 1px solid var(--dsw-alias-border-l1); vertical-align: top; overflow-wrap: anywhere; }
+      .ps-col-version { width: 10%; }
+      .ps-col-status { width: 24%; }
+      .ps-col-enabled { width: 13%; }
+      .ps-col-actions { width: 23%; }
+      .ps-col-actions .ps-button { padding: 3px 6px; font-size: 11px; min-height: 24px; }
       .ps-table tr:last-child td { border-bottom: 0; }
       .ps-row--muted td { color: var(--dsw-alias-label-secondary); }
       .ps-row--muted .ps-package { color: var(--dsw-alias-label-secondary); }
-      .ps-package { font-weight: 550; overflow-wrap: anywhere; }
-      .ps-check { width: 22px; }
+      .ps-package { font-weight: 550; overflow-wrap: break-word; hyphens: auto; }
+      .ps-check { width: 24px; padding-right: 0; }
       .ps-check input { accent-color: var(--dsw-alias-brand-primary); }
       .ps-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
       .ps-empty { margin: 10px 0 0; color: var(--dsw-alias-label-secondary); }
